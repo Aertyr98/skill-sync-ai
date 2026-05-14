@@ -8,7 +8,7 @@ export default function SkillSyncDashboard() {
     const {
         isHydrated,
         selectedJob, setSelectedJob,
-        selectedCandidate, setSelectedCandidate,
+        selectedCandidate, handleSelectCandidate,
         loading, isSyncing, syncStatus, result, errorMsg,
         isSelectionChanged, analyzedPair, handleAnalyze, clearResult, handleSyncDB,
         useRAG, setUseRAG
@@ -149,9 +149,9 @@ export default function SkillSyncDashboard() {
                             {MOCK_CANDIDATES.map(candidate => (
                                 <div
                                     key={candidate.id}
-                                    onClick={() => !useRAG && setSelectedCandidate(candidate.id)}
+                                    onClick={() => handleSelectCandidate(candidate.id)}
                                     className={`p-4 rounded-lg border transition-all ${
-                                        selectedCandidate === candidate.id
+                                        selectedCandidate === candidate.id && (!useRAG || result)
                                             ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20 ring-1 ring-blue-500'
                                             : 'border-gray-200 dark:border-gray-700'
                                     } ${!useRAG ? 'cursor-pointer hover:border-blue-300 dark:hover:border-gray-500' : ''}`}

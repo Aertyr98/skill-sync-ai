@@ -24,13 +24,19 @@ export function useMatchAnalysis() {
         // Retrieve previously analyzed pairs and settings to maintain state across reloads
         const savedJob = localStorage.getItem('skillSync_job');
         const savedCandidate = localStorage.getItem('skillSync_candidate');
+        const savedManualCandidate = localStorage.getItem('skillSync_manual_candidate') || savedCandidate;
         const savedResult = localStorage.getItem('skillSync_result');
         const savedUseRAG = localStorage.getItem('skillSync_useRAG') === 'true';
 
         setUseRAG(savedUseRAG);
-
         if (savedJob) setSelectedJob(savedJob);
-        if (savedCandidate) setSelectedCandidate(savedCandidate);
+
+        if (savedUseRAG) {
+            setSelectedCandidate('');
+        } else {
+            if (savedManualCandidate) setSelectedCandidate(savedManualCandidate);
+            else setSelectedCandidate(MOCK_CANDIDATES[0].id);
+        }
 
         if (savedResult && savedJob && savedCandidate) {
             try {
@@ -45,10 +51,30 @@ export function useMatchAnalysis() {
         setIsHydrated(true);
     }, []);
 
+    const handleSelectCandidate = (id: string) => {
+        if (!useRAG) {
+            setSelectedCandidate(id);
+            localStorage.setItem('skillSync_manual_candidate', id);
+        }
+    };
+
     // --- Handle Strategy Toggle ---
     const handleToggleRAG = (checked: boolean) => {
         setUseRAG(checked);
         localStorage.setItem('skillSync_useRAG', String(checked));
+
+        if (checked) {
+            setSelectedCandidate('');
+        } else {
+            const lastManual = localStorage.getItem('skillSync_manual_candidate') || localStorage.getItem('skillSync_candidate');
+            if (lastManual) setSelectedCandidate(lastManual);
+            else setSelectedCandidate(MOCK_CANDIDATES[0].id);
+        }
+
+        if (!checked) {
+            const lastManual = localStorage.getItem('skillSync_candidate');
+            if (lastManual) setSelectedCandidate(lastManual);
+        }
     };
 
     // --- Execute AI Matching Request ---
@@ -146,7 +172,7 @@ export function useMatchAnalysis() {
     return {
         isHydrated,
         selectedJob, setSelectedJob,
-        selectedCandidate, setSelectedCandidate,
+        selectedCandidate, handleSelectCandidate,
         loading, isSyncing, syncStatus, result, errorMsg,
         isSelectionChanged, analyzedPair, handleAnalyze, clearResult, handleSyncDB,
         useRAG, setUseRAG: handleToggleRAG
