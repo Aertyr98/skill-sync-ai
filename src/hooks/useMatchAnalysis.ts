@@ -1,24 +1,33 @@
 // === PRESENTATION LOGIC LAYER (Custom Hook) ===
-import { useState, useEffect } from 'react';
-import { MOCK_JOBS, MOCK_CANDIDATES } from '@/core/mocks/database.mock';
-import { IMatchResult } from '@/core/interfaces/ai-service.interface';
+import {useState, useEffect} from 'react';
+import {MOCK_JOBS, MOCK_CANDIDATES} from '@/core/mocks/database.mock';
+import {IMatchResult} from '@/core/interfaces/ai-service.interface';
 
 // --- Custom Hook for Match Analysis State Management ---
 export function useMatchAnalysis() {
-    // 1. Define Component States
+    // Component States
+    const [isHydrated, setIsHydrated] = useState(false);
     const [selectedJob, setSelectedJob] = useState(MOCK_JOBS[0].id);
     const [selectedCandidate, setSelectedCandidate] = useState(MOCK_CANDIDATES[0].id);
     const [loading, setLoading] = useState(false);
+    const [isSyncing, setIsSyncing] = useState(false);
+    const [syncStatus, setSyncStatus] = useState<'success' | 'error' | null>(null);
     const [result, setResult] = useState<IMatchResult | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
-    const [analyzedPair, setAnalyzedPair] = useState<{jobId: string, candidateId: string} | null>(null);
+    const [analyzedPair, setAnalyzedPair] = useState<{ jobId: string, candidateId: string } | null>(null);
+
+    // Feature Flag for Vector DB Search Strategy
+    const [useRAG, setUseRAG] = useState(false);
 
     // --- Hydrate from LocalStorage ---
     useEffect(() => {
-        // 2. Retrieve previously analyzed pairs to maintain state across reloads
+        // Retrieve previously analyzed pairs and settings to maintain state across reloads
         const savedJob = localStorage.getItem('skillSync_job');
         const savedCandidate = localStorage.getItem('skillSync_candidate');
         const savedResult = localStorage.getItem('skillSync_result');
+        const savedUseRAG = localStorage.getItem('skillSync_useRAG') === 'true';
+
+        setUseRAG(savedUseRAG);
 
         if (savedJob) setSelectedJob(savedJob);
         if (savedCandidate) setSelectedCandidate(savedCandidate);
@@ -26,35 +35,58 @@ export function useMatchAnalysis() {
         if (savedResult && savedJob && savedCandidate) {
             try {
                 setResult(JSON.parse(savedResult));
-                setAnalyzedPair({ jobId: savedJob, candidateId: savedCandidate });
+                setAnalyzedPair({jobId: savedJob, candidateId: savedCandidate});
             } catch (e) {
                 console.error("Failed to parse saved result");
             }
         }
+
+        // Signal the UI that hydration is complete to prevent flickering
+        setIsHydrated(true);
     }, []);
+
+    // --- Handle Strategy Toggle ---
+    const handleToggleRAG = (checked: boolean) => {
+        setUseRAG(checked);
+        localStorage.setItem('skillSync_useRAG', String(checked));
+    };
 
     // --- Execute AI Matching Request ---
     const handleAnalyze = async () => {
-        // 3. Reset previous errors and set loading state
+        // Reset previous errors and set loading state
         setLoading(true);
         setErrorMsg(null);
 
         try {
-            // 4. Trigger Next.js backend endpoint
+            // Trigger Next.js backend endpoint with the selected strategy flag
             const res = await fetch('/api/match', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ jobId: selectedJob, candidateId: selectedCandidate })
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    jobId: selectedJob,
+                    candidateId: selectedCandidate,
+                    useRAG
+                })
             });
 
             const data = await res.json();
 
-            // 5. Handle successful response and persist to LocalStorage
+            // Handle successful response and persist context to LocalStorage
             if (res.ok) {
+                // Determine the actual candidate ID used for this analysis
+                const finalCandidateId = useRAG && data.matchedCandidateId
+                    ? data.matchedCandidateId
+                    : selectedCandidate;
+
+                if (useRAG && data.matchedCandidateId) {
+                    // Auto-select the candidate found by Vector DB
+                    setSelectedCandidate(data.matchedCandidateId);
+                }
+
                 setResult(data);
-                setAnalyzedPair({ jobId: selectedJob, candidateId: selectedCandidate });
+                setAnalyzedPair({jobId: selectedJob, candidateId: finalCandidateId});
                 localStorage.setItem('skillSync_job', selectedJob);
-                localStorage.setItem('skillSync_candidate', selectedCandidate);
+                localStorage.setItem('skillSync_candidate', finalCandidateId);
                 localStorage.setItem('skillSync_result', JSON.stringify(data));
             } else {
                 setErrorMsg(data.error || 'Something went wrong on the server.');
@@ -67,23 +99,56 @@ export function useMatchAnalysis() {
         }
     };
 
+    // --- Trigger Vector DB Seeding ---
+    const handleSyncDB = async () => {
+        // Set syncing state to render UI loader and reset previous status
+        setIsSyncing(true);
+        setSyncStatus(null);
+
+        try {
+            // Call the seed endpoint to embed and upsert current mock data
+            const res = await fetch('/api/seed');
+
+            if (!res.ok) {
+                setSyncStatus('error');
+                setTimeout(() => setSyncStatus(null), 3000);
+                return;
+            }
+
+            // Render success message and auto-hide after delay
+            setSyncStatus('success');
+            setTimeout(() => setSyncStatus(null), 3000);
+        } catch (error) {
+            console.error('Sync error:', error);
+
+            // Render error message and auto-hide after delay
+            console.error('Sync error:', error);
+            setSyncStatus('error');
+            setTimeout(() => setSyncStatus(null), 3000);
+        } finally {
+            setIsSyncing(false);
+        }
+    };
+
     // --- Clear Current Result ---
     const clearResult = () => {
-        // 6. Purge result from state and storage
+        // Purge result from state and local storage
         setResult(null);
         setAnalyzedPair(null);
         localStorage.removeItem('skillSync_result');
     };
 
-    // 7. Compute if user selected a different pair after generating a result
+    // Compute if user selected a different pair after generating a result
     const isSelectionChanged = analyzedPair !== null &&
         (analyzedPair.jobId !== selectedJob || analyzedPair.candidateId !== selectedCandidate);
 
-    // 8. Expose properties and methods to the UI component
+    // Expose properties and methods to the presentation layer
     return {
+        isHydrated,
         selectedJob, setSelectedJob,
         selectedCandidate, setSelectedCandidate,
-        loading, result, errorMsg,
-        isSelectionChanged, handleAnalyze, clearResult
+        loading, isSyncing, syncStatus, result, errorMsg,
+        isSelectionChanged, analyzedPair, handleAnalyze, clearResult, handleSyncDB,
+        useRAG, setUseRAG: handleToggleRAG
     };
 }

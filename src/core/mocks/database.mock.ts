@@ -1,7 +1,7 @@
 // === DOMAIN MOCK DATABASE ===
 
-import { ICandidate } from '../interfaces/candidate.interface';
-import { IJobDescription } from '../interfaces/job.interface';
+import {ICandidate} from '../interfaces/candidate.interface';
+import {IJobDescription} from '../interfaces/job.interface';
 
 // --- Mocked Candidates Collection ---
 export const MOCK_CANDIDATES: ICandidate[] = [
@@ -65,7 +65,7 @@ export const MOCK_CANDIDATES: ICandidate[] = [
 
 // --- Mocked Jobs Collection ---
 export const MOCK_JOBS: IJobDescription[] = [
-    // 1. Perfect Matches
+    // Perfect Matches
     {
         // Target vacancy tailored to ABCloudz requirements
         id: 'j1',
@@ -96,8 +96,7 @@ export const MOCK_JOBS: IJobDescription[] = [
         requirements: ['AWS', 'EKS (Kubernetes)', 'Terraform', 'GitLab CI'],
         description: 'Lead the migration of legacy monoliths to scalable cloud-native architectures.'
     },
-
-    // 2. Borderline / Debatable Matches (For AI edge-case testing)
+    // Borderline / Debatable Matches (For AI edge-case testing)
     {
         id: 'j4',
         title: 'Machine Learning Engineer',
@@ -127,8 +126,7 @@ export const MOCK_JOBS: IJobDescription[] = [
         requirements: ['Kubernetes', 'AWS', 'Penetration Testing', 'OWASP'],
         description: 'Securing cloud perimeters. (Borderline for Elena: knows cloud infrastructure, but lacks cybersecurity certificates).'
     },
-
-    // 3. Completely Irrelevant Matches
+    // Completely Irrelevant Matches
     {
         id: 'j8',
         title: 'Legacy Mainframe Developer',

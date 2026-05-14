@@ -1,5 +1,5 @@
 // === DOMAIN LOGIC TESTS ===
-import { MOCK_CANDIDATES, MOCK_JOBS } from '@/core/mocks/database.mock';
+import {MOCK_CANDIDATES, MOCK_JOBS} from '@/core/mocks/database.mock';
 
 describe('=== SkillSync Domain Data ===', () => {
 

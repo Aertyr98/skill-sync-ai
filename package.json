@@ -12,6 +12,7 @@
   "dependencies": {
     "@ai-sdk/google": "^3.0.71",
     "@ai-sdk/openai": "^3.0.63",
+    "@pinecone-database/pinecone": "^7.2.0",
     "ai": "^6.0.177",
     "next": "16.2.6",
     "react": "19.2.4",
