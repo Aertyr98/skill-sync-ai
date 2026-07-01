@@ -8,7 +8,7 @@ export class PineconeService implements IVectorDbService {
     private indexHost?: string;
 
     constructor() {
-        // Initialize DB client with environment configuration
+        // 1. Initialize DB client with environment configuration
         this.client = new Pinecone({
             apiKey: process.env.PINECONE_API_KEY as string,
         });
@@ -17,14 +17,14 @@ export class PineconeService implements IVectorDbService {
 
     // --- Retrieve Target Index Configuration ---
     private async getIndex() {
-        // Fetch and cache index host URL to comply with SDK v7 requirements
+        // 1. Fetch and cache index host URL to comply with SDK v7 requirements
         if (!this.indexHost) {
             const indexModel = await this.client.describeIndex(this.indexName);
             if (!indexModel.host) throw new Error("Index host not found");
             this.indexHost = indexModel.host;
         }
 
-        // Return initialized index reference
+        // 2. Return initialized index reference
         return this.client.index({host: this.indexHost});
     }
 
@@ -32,31 +32,31 @@ export class PineconeService implements IVectorDbService {
     async upsertVectors(records: IVectorRecord[]): Promise<void> {
         const index = await this.getIndex();
 
-        // Map domain entities to strict external SDK format
+        // 1. Map domain entities to strict external SDK format
         const pineconeRecords = records.map(record => ({
             id: record.id,
             values: record.values,
             metadata: record.metadata as RecordMetadata
         }));
 
-        // Execute batch upsert directly with array
+        // 2. Execute batch upsert directly with array
         await index.upsert({records: pineconeRecords} as any);
     }
 
-    // --- Search Similar Vectors ---
-    async searchSimilar(vector: number[], topK: number = 1): Promise<any[]> {
+    // --- Search Similar Vectors with Guardrail Threshold ---
+    async searchSimilar(vector: number[], topK: number = 1, minScore: number = 0.50): Promise<any[]> {
         const index = await this.getIndex();
 
-        // Perform vector search requesting metadata payload
         const queryResponse = await index.query({
             vector,
             topK,
             includeMetadata: true,
         });
 
-        // Extract and return pure domain metadata objects
+        // 1. Prevent hallucinated matches using minScore threshold
+        // 2. Apply safe baseline for Gemini embeddings cosine similarity
         return queryResponse.matches
-            .filter(match => match.metadata)
+            .filter(match => match.metadata && (match.score ?? 0) >= minScore)
             .map(match => match.metadata);
     }
 
@@ -64,7 +64,7 @@ export class PineconeService implements IVectorDbService {
     async deleteAll(): Promise<void> {
         const index = await this.getIndex();
 
-        // Purge all records within the current default namespace
+        // 1. Purge all records within the current default namespace
         await index.deleteAll();
     }
 }

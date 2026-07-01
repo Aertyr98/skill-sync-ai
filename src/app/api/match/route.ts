@@ -1,47 +1,58 @@
 // === APPLICATION API LAYER ===
-
 import {NextRequest, NextResponse} from 'next/server';
 import {MOCK_CANDIDATES, MOCK_JOBS} from '@/core/mocks/database.mock';
-import {GeminiService} from '@/infrastructure/ai/gemini.service';
-import {PineconeService} from '@/infrastructure/vector-db/pinecone.service';
+import {IResponse} from '@/core/types/common.types';
+import {IMatchResult} from '@/core/interfaces/ai-service.interface';
 
-// --- Initialize AI Strategy ---
-// Using GeminiService as the concrete implementation (can be swapped to OpenAIService)
-const aiService = new GeminiService();
-const vectorDb = new PineconeService();
+// 1. Import DI and Interfaces
+import '@/infrastructure/di/bootstrap';
+import {container} from '@/infrastructure/di/container';
+import {IAIService} from '@/core/interfaces/ai-service.interface';
+import {IVectorDbService} from '@/core/interfaces/vector-db.interface';
+import {logger} from '@/infrastructure/logger/logger.service';
 
-// --- Process Match Request (Supports Direct and RAG Strategies) ---
+// --- Process Match Request ---
 export async function POST(req: NextRequest) {
     try {
-        // Extract payload from frontend
+        // 1. Extract payload from frontend
         const body = await req.json();
         const {candidateId, jobId, useRAG} = body;
 
-        // Validate common required fields
+        // 2. Resolve target services in O(1)
+        const aiService = container.resolve<IAIService>('AIService');
+        const vectorDb = container.resolve<IVectorDbService>('VectorDbService');
+
+        // 3. Validate common required fields
         if (!jobId) {
-            return NextResponse.json({error: 'jobId is required'}, {status: 400});
+            const res: IResponse<null> = {success: false, data: null, error: 'jobId is required'};
+            return NextResponse.json(res, {status: 400});
         }
 
         const job = MOCK_JOBS.find(j => j.id === jobId);
-        if (!job) return NextResponse.json({error: 'Job not found'}, {status: 404});
+        if (!job) {
+            const res: IResponse<null> = {success: false, data: null, error: 'Job not found'};
+            return NextResponse.json(res, {status: 404});
+        }
 
         let candidate;
 
-        // Strategy Selection based on Feature Flag
+        // 4. Execute Selected Matching Strategy
         if (useRAG) {
-            // === RAG WORKFLOW (Vector Search) ===
+            // === VECTOR SEARCH STRATEGY ===
 
-            // Convert job requirements into a vector representation
+            // 1. Convert job requirements into a vector representation
             const jobQueryText = `${job.title}. Requirements: ${job.requirements.join(', ')}`;
             const jobVector = await aiService.generateEmbedding(jobQueryText);
 
-            // Search Pinecone for the most relevant candidate
+            // 2. Search Pinecone for the most relevant candidate
             const matches = await vectorDb.searchSimilar(jobVector, 1);
+
             if (matches.length === 0) {
-                return NextResponse.json({error: 'No candidates found in Vector DB'}, {status: 404});
+                const res: IResponse<null> = {success: false, data: null, error: 'No candidates found in Vector DB'};
+                return NextResponse.json(res, {status: 404});
             }
 
-            // Hydrate flat DB metadata back to Domain candidate structure
+            // 3. Hydrate flat DB metadata back to Domain candidate structure
             const flatCandidate = matches[0];
             candidate = {
                 id: flatCandidate.id,
@@ -57,36 +68,48 @@ export async function POST(req: NextRequest) {
             };
 
         } else {
-            // === STANDARD MOCK WORKFLOW (Backward Compatibility) ===
+            // === DIRECT MOCK STRATEGY ===
 
-            // Strict validation for direct matching
+            // 1. Enforce strict validation for direct matching
             if (!candidateId) {
-                return NextResponse.json({error: 'candidateId is required without RAG'}, {status: 400});
+                const res: IResponse<null> = {success: false, data: null, error: 'candidateId is required without RAG'};
+                return NextResponse.json(res, {status: 400});
             }
 
-            // Fetch candidate directly from Mock DB
+            // 2. Fetch candidate directly from Mock DB
             candidate = MOCK_CANDIDATES.find(c => c.id === candidateId);
-            if (!candidate) return NextResponse.json({error: 'Candidate not found'}, {status: 404});
+            if (!candidate) {
+                const res: IResponse<null> = {success: false, data: null, error: 'Candidate not found'};
+                return NextResponse.json(res, {status: 404});
+            }
         }
 
-        // Delegate deep analysis to the Generative AI Service
+        // --- Execute Generative AI Analysis ---
         const matchResult = await aiService.analyzeFit(
             JSON.stringify(candidate),
             JSON.stringify(job)
         );
 
-        // Return result and inject matched ID to sync frontend selection if RAG was used
-        return NextResponse.json({
-            ...matchResult,
-            matchedCandidateId: useRAG ? candidate.id : undefined
-        }, {status: 200});
+        // --- Construct Standardized Response ---
+        const successResponse: IResponse<IMatchResult & { matchedCandidateId?: string }> = {
+            success: true,
+            data: {
+                ...matchResult,
+                matchedCandidateId: useRAG ? candidate.id : undefined
+            }
+        };
+
+        return NextResponse.json(successResponse, {status: 200});
 
     } catch (error) {
-        console.error('AI Matching Error:', error);
-        return NextResponse.json(
-            {error: 'Failed to analyze fit. Please try again later.'},
-            {status: 500}
-        );
+        logger.error({err: error}, 'AI Matching System Critical Error');
+
+        const errorResponse: IResponse<null> = {
+            success: false,
+            data: null,
+            error: 'Failed to analyze fit. Please try again later.'
+        };
+        return NextResponse.json(errorResponse, {status: 500});
     }
 }
 

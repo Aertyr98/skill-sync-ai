@@ -1,29 +1,34 @@
+// === APPLICATION API LAYER ===
 import {NextResponse} from 'next/server';
 import {MOCK_CANDIDATES} from '@/core/mocks/database.mock';
-import {GeminiService} from '@/infrastructure/ai/gemini.service';
-import {PineconeService} from '@/infrastructure/vector-db/pinecone.service';
-import {IVectorRecord} from '@/core/interfaces/vector-db.interface';
+import {IVectorRecord, IVectorDbService, IEmbeddingService} from '@/core/interfaces/vector-db.interface';
+import {IResponse} from '@/core/types/common.types';
+
+// 1. Trigger DI Bootstrapping
+import '@/infrastructure/di/bootstrap';
+import {container} from '@/infrastructure/di/container';
 
 // --- Seed Vector Database (GET) ---
 export async function GET() {
     try {
-        const aiService = new GeminiService();
-        const dbService = new PineconeService();
+        // 1. Resolve domain services via DI Container
+        const aiService = container.resolve<IEmbeddingService>('AIService');
+        const dbService = container.resolve<IVectorDbService>('VectorDbService');
 
-        // Full Wipe before sync (MVP approach)
-        // Note: For real production, consider Differential Sync to avoid downtime
+        // 2. Execute full wipe before sync
+        // Note: For production use differential sync to avoid downtime
         await dbService.deleteAll();
 
         const records: IVectorRecord[] = [];
 
-        // Process sequentially to prevent Race Conditions and API Rate Limiting
+        // 3. Process sequentially to prevent API Rate Limiting
         for (const candidate of MOCK_CANDIDATES) {
 
-            // Prepare text payload for embedding generation
+            // 1. Prepare text payload for embedding generation
             const textToEmbed = `${candidate.role}. Skills: ${candidate.skills.technical.join(', ')}. ${candidate.summary}`;
             const vector = await aiService.generateEmbedding(textToEmbed);
 
-            // Flatten metadata payload for Pinecone compatibility
+            // 2. Flatten metadata payload for Pinecone compatibility
             const flatMetadata = {
                 id: candidate.id,
                 fullName: candidate.fullName,
@@ -37,7 +42,7 @@ export async function GET() {
                 projects: candidate.projects || []
             };
 
-            // Construct domain record
+            // 3. Construct infrastructure vector record
             records.push({
                 id: candidate.id,
                 values: vector,
@@ -45,11 +50,22 @@ export async function GET() {
             });
         }
 
-        // Execute batch upsert to Vector DB
+        // 4. Execute batch upsert
         await dbService.upsertVectors(records);
 
-        return NextResponse.json({message: 'Database seeded successfully', count: records.length});
+        // --- Construct Standardized Response ---
+        const successResponse: IResponse<{ message: string, count: number }> = {
+            success: true,
+            data: {message: 'Database seeded successfully', count: records.length}
+        };
+
+        return NextResponse.json(successResponse, {status: 200});
     } catch (error: any) {
-        return NextResponse.json({error: error.message}, {status: 500});
+        const errorResponse: IResponse<null> = {
+            success: false,
+            data: null,
+            error: error.message || 'Failed to seed database'
+        };
+        return NextResponse.json(errorResponse, {status: 500});
     }
 }
