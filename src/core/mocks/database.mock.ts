@@ -60,6 +60,30 @@ export const MOCK_CANDIDATES: ICandidate[] = [
             languages: ['English']
         },
         summary: 'Data-driven PM with a track record of launching B2B SaaS products. Excellent communicator bridging the gap between business and dev teams.',
+    },
+    // Added HR Candidate to test specific Vector Search cases
+    {
+        id: 'c6',
+        fullName: 'Michael Scott',
+        role: 'HR Director',
+        experienceYears: 12,
+        skills: {
+            technical: ['Workday', 'BambooHR', 'Payroll Management', 'Conflict Resolution', 'Labor Law'],
+            languages: ['English']
+        },
+        summary: 'People-oriented HR professional. Specialized in employee relations, payroll management, and corporate compliance.',
+    },
+    // Added Game Dev Candidate to test specific Vector Search cases
+    {
+        id: 'c7',
+        fullName: 'Alex Chen',
+        role: '3D Character Artist',
+        experienceYears: 5,
+        skills: {
+            technical: ['Blender', 'ZBrush', 'Unreal Engine 5', 'Maya', 'Substance Painter'],
+            languages: ['English', 'Mandarin']
+        },
+        summary: 'Highly creative 3D artist specializing in high-poly character sculpting and texturing for AAA gaming studios.',
     }
 ];
 
@@ -67,17 +91,16 @@ export const MOCK_CANDIDATES: ICandidate[] = [
 export const MOCK_JOBS: IJobDescription[] = [
     // Perfect Matches
     {
-        // Target vacancy tailored to ABCloudz requirements
         id: 'j1',
         title: 'Junior Software Engineer – AI Platform',
-        company: 'ABCloudz',
+        company: 'NexusAI Innovations',
         requirements: [
             'Hands-on software development experience',
             'Practical experience using AI tools in day-to-day workflows (code gen, debugging)',
             'Develop frontend components using React',
             'Integrate LLM APIs (OpenAI, Anthropic) and Vector databases (RAG)',
             'Upper-Intermediate English',
-            'Hybrid work (Gdańsk, Poland)'
+            'Remote'
         ],
         niceToHave: ['Bachelor’s degree in computer science or equivalent'],
         description: 'Building a first-of-its-kind AI-Driven Integration Platform using LLMs and Agentic AI to automatically generate production-ready code. Responsibilities include building "The Sandbox" (web-based IDE), backend APIs, and writing unit tests to ensure reliable AI outputs.'
@@ -126,7 +149,7 @@ export const MOCK_JOBS: IJobDescription[] = [
         requirements: ['Kubernetes', 'AWS', 'Penetration Testing', 'OWASP'],
         description: 'Securing cloud perimeters. (Borderline for Elena: knows cloud infrastructure, but lacks cybersecurity certificates).'
     },
-    // Completely Irrelevant Matches
+    // --- Specialized / Irrelevant Matches ---
     {
         id: 'j8',
         title: 'Legacy Mainframe Developer',
